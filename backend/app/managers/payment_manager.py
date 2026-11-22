@@ -341,3 +341,40 @@ def release_event(db: Session, event_id: str) -> None:
     if row is not None:
         db.delete(row)
         db.commit()
+
+def list_admin(
+    db: Session,
+    *,
+    kind: str | None = None,
+    status: str | None = None,
+    booking_id: int | None = None,
+    q: str | None = None,
+    page: int = 1,
+    page_size: int = 50,
+):
+    """Admin transaction list with filters. Returns (rows, total)."""
+    from app.models.booking import Booking
+
+    base = db.query(Transaction).join(Booking, Booking.id == Transaction.booking_id)
+    if kind:
+        base = base.filter(Transaction.kind == kind)
+    if status:
+        base = base.filter(Transaction.status == status)
+    if booking_id:
+        base = base.filter(Transaction.booking_id == booking_id)
+    if q:
+        pattern = f"%{q.lower()}%"
+        base = base.filter(
+            (Transaction.stripe_payment_intent_id.ilike(pattern))
+            | (Transaction.stripe_checkout_session_id.ilike(pattern))
+            | (Transaction.stripe_transfer_id.ilike(pattern))
+        )
+    total = base.count()
+    offset = (page - 1) * page_size
+    rows = (
+        base.order_by(Transaction.created_at.desc())
+        .offset(offset)
+        .limit(page_size)
+        .all()
+    )
+    return rows, total

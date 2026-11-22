@@ -83,3 +83,50 @@ def cancel(db: Session, booking: Booking, reason: str) -> Booking:
     db.commit()
     db.refresh(booking)
     return booking
+
+def list_admin(
+    db: Session,
+    *,
+    q: str | None = None,
+    status: str | None = None,
+    mover_id: int | None = None,
+    client_id: int | None = None,
+    page: int = 1,
+    page_size: int = 25,
+):
+    """Admin list with filters and pagination. Returns (rows, total)."""
+    base = db.query(Booking).options(joinedload(Booking.service))
+    if status:
+        base = base.filter(Booking.status == status)
+    if mover_id:
+        base = base.filter(Booking.mover_id == mover_id)
+    if client_id:
+        base = base.filter(Booking.client_id == client_id)
+    if q:
+        pattern = f"%{q.lower()}%"
+        base = base.filter(
+            (Booking.pickup_address.ilike(pattern))
+            | (Booking.dropoff_address.ilike(pattern))
+        )
+    total = base.count()
+    offset = (page - 1) * page_size
+    rows = base.order_by(Booking.created_at.desc()).offset(offset).limit(page_size).all()
+    return rows, total
+
+
+def admin_update(db: Session, booking: Booking, **fields) -> Booking:
+    for k, v in fields.items():
+        setattr(booking, k, v)
+    db.commit()
+    db.refresh(booking)
+    return booking
+
+
+def force_cancel(db: Session, booking: Booking, reason: str) -> Booking:
+    """Cancel without applying strike policy. Used by admin force-cancel."""
+    booking.status = "cancelled"
+    booking.cancelled_at = datetime.now(timezone.utc)
+    booking.cancellation_reason = f"[admin] {reason}"
+    db.commit()
+    db.refresh(booking)
+    return booking

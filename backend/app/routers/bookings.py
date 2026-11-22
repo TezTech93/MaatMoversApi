@@ -204,6 +204,124 @@ def cancel_booking(
         "refund": refund_result,
     }
 
+import secrets
+from app.schemas.booking import (
+    CreateLaborBookingRequest,
+    CreateGuestLaborBookingRequest,
+)
+
+
+@router.post("/labor", status_code=201)
+def create_labor_booking(
+    payload: CreateLaborBookingRequest,
+    current_user: User = Depends(require_client),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Client: create a labor-only booking (no route). Status starts as pending."""
+    if current_user.is_blocked:
+        raise HTTPException(status_code=403, detail="Account is blocked")
+
+    booking = booking_manager.create(
+        db,
+        client_id=current_user.client.id,
+        service_id=payload.service_id,
+        status="pending",
+        labor_type=payload.labor_type,
+        crew_size=payload.crew_size,
+        hours=payload.hours,
+        site_instructions=payload.site_instructions,
+        equipment_needed=payload.equipment_needed,
+        pickup_address=payload.site_address,
+        pickup_lat=payload.site_lat,
+        pickup_lng=payload.site_lng,
+        scheduled_at=payload.scheduled_at,
+        total_cents=0,
+        deposit_cents=0,
+    )
+    booking = booking_manager.get_by_id(db, booking.id)
+
+    # Notify matching movers
+    if payload.site_lat is not None and payload.site_lng is not None:
+        matches = mover_manager.find_available(
+            db, lat=payload.site_lat, lng=payload.site_lng, radius_miles=25
+        )
+        for mover, _ in matches:
+            notification_manager.create(
+                db,
+                user_id=mover.user_id,
+                kind="booking_pending",
+                title="New labor shift near you",
+                body=f"{payload.crew_size} worker(s) · {payload.hours}h · {payload.labor_type}",
+                data={"booking_id": booking.id},
+            )
+
+    return {"booking": serialize_booking(booking)}
+
+
+@router.post("/guest", status_code=201)
+def create_guest_booking(
+    payload: CreateGuestLaborBookingRequest,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Public: guest labor booking. Returns a private confirmation token."""
+    token = secrets.token_urlsafe(32)
+
+    booking = booking_manager.create(
+        db,
+        client_id=None,
+        service_id=None,
+        status="pending",
+        labor_type=payload.labor_type,
+        crew_size=payload.crew_size,
+        hours=payload.hours,
+        site_instructions=payload.site_instructions,
+        equipment_needed=payload.equipment_needed,
+        guest_email=str(payload.guest_email),
+        guest_phone=payload.guest_phone,
+        confirmation_token=token,
+        pickup_address=payload.site_address,
+        pickup_lat=payload.site_lat,
+        pickup_lng=payload.site_lng,
+        scheduled_at=payload.scheduled_at,
+        total_cents=0,
+        deposit_cents=0,
+    )
+    booking = booking_manager.get_by_id(db, booking.id)
+
+    # Notify matching movers
+    if payload.site_lat is not None and payload.site_lng is not None:
+        matches = mover_manager.find_available(
+            db, lat=payload.site_lat, lng=payload.site_lng, radius_miles=25
+        )
+        for mover, _ in matches:
+            notification_manager.create(
+                db,
+                user_id=mover.user_id,
+                kind="booking_pending",
+                title="New labor shift near you",
+                body=f"{payload.crew_size} worker(s) · {payload.hours}h · {payload.labor_type}",
+                data={"booking_id": booking.id},
+            )
+
+    print(f"[bookings] guest booking {booking.id} created token={token[:8]}…")
+    return {
+        "booking": serialize_booking(booking),
+        "confirmation_token": token,
+        "confirmation_url": f"/bookings/guest/{token}",
+    }
+
+
+@router.get("/guest/{token}")
+def get_guest_booking(token: str, db: Session = Depends(get_db)) -> dict:
+    """Public: fetch a booking by its private confirmation token."""
+    booking = (
+        db.query(Booking)
+        .filter(Booking.confirmation_token == token)
+        .first()
+    )
+    if booking is None:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    return {"booking": serialize_booking(booking)}
 
 @router.post("/{booking_id}/complete")
 def complete_booking(

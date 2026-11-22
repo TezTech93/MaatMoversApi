@@ -1,6 +1,6 @@
 """Request bodies for /admin/* routes."""
 import re
-
+from datetime import datetime
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
@@ -149,3 +149,39 @@ class ResolveEscalationRequest(BaseModel):
         if v not in ("open", "in_progress", "resolved"):
             raise ValueError("status must be open, in_progress, or resolved")
         return v
+
+# ── Services ────────────────────────────────────────────────
+
+class AdminCreateServiceRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: str | None = None
+    base_price_cents: int = Field(ge=0)
+    per_mile_cents: int = Field(ge=0)
+    estimated_duration_minutes: int = Field(gt=0)
+    is_active: bool = True
+
+
+class AdminUpdateServiceRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = None
+    base_price_cents: int | None = Field(default=None, ge=0)
+    per_mile_cents: int | None = Field(default=None, ge=0)
+    estimated_duration_minutes: int | None = Field(default=None, gt=0)
+    is_active: bool | None = None
+
+
+# ── Bookings ────────────────────────────────────────────────
+
+class AdminUpdateBookingRequest(BaseModel):
+    pickup_address: str | None = Field(default=None, max_length=500)
+    pickup_lat: float | None = Field(default=None, ge=-90, le=90)
+    pickup_lng: float | None = Field(default=None, ge=-180, le=180)
+    dropoff_address: str | None = Field(default=None, max_length=500)
+    dropoff_lat: float | None = Field(default=None, ge=-90, le=90)
+    dropoff_lng: float | None = Field(default=None, ge=-180, le=180)
+    scheduled_at: datetime | None = None
+
+
+class AdminCancelBookingRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+    refund: bool = False   # issue a deposit refund if one succeeded

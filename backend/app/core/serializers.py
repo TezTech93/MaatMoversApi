@@ -107,6 +107,14 @@ def serialize_booking(b: Booking) -> dict:
         "cancellation_reason": b.cancellation_reason,
         "created_at": _iso(b.created_at),
         "updated_at": _iso(b.updated_at),
+        "labor_type": b.labor_type,
+        "crew_size": b.crew_size,
+        "hours": b.hours,
+        "site_instructions": b.site_instructions,
+        "equipment_needed": b.equipment_needed,
+        "guest_email": b.guest_email,
+        "guest_phone": b.guest_phone,
+        "confirmation_token": b.confirmation_token,
         "service": serialize_service(b.service) if b.service else None,
     }
 

@@ -33,5 +33,27 @@ def update(db: Session, service: Service, **fields) -> Service:
 
 
 def delete(db: Session, service: Service) -> None:
+    """Soft-deactivate a service."""
     service.is_active = False
     db.commit()
+
+
+def list_admin(
+    db: Session,
+    *,
+    q: str | None = None,
+    include_inactive: bool = True,
+    page: int = 1,
+    page_size: int = 25,
+):
+    """Admin list with search and pagination. Returns (rows, total)."""
+    base = db.query(Service)
+    if not include_inactive:
+        base = base.filter(Service.is_active.is_(True))
+    if q:
+        pattern = f"%{q.lower()}%"
+        base = base.filter(Service.name.ilike(pattern))
+    total = base.count()
+    offset = (page - 1) * page_size
+    rows = base.order_by(Service.id).offset(offset).limit(page_size).all()
+    return rows, total

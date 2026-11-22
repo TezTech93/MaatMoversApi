@@ -17,6 +17,7 @@ from app.core.serializers import (
     serialize_escalation,
     serialize_manager,
     serialize_mover,
+    serialize_service,
     serialize_strike,
     serialize_user,
 )
@@ -26,6 +27,8 @@ from app.managers import (
     escalation_manager,
     mover_manager,
     notification_manager,
+    payment_manager,
+    service_manager,
     strike_manager,
     user_manager,
 )
@@ -33,8 +36,12 @@ from app.models.booking import Booking
 from app.models.user import User
 from app.schemas.admin import (
     AdminBlockUserRequest,
+    AdminCancelBookingRequest,
+    AdminCreateServiceRequest,
+    AdminUpdateBookingRequest,
     AdminUpdateClientRequest,
     AdminUpdateMoverRequest,
+    AdminUpdateServiceRequest,
     AdminVerifyMoverRequest,
     CreateEscalationRequest,
     CreateManagerRequest,
@@ -606,3 +613,328 @@ def resolve_escalation(
     e = escalation_manager.resolve(db, e, current_user.id, payload.status)
     print(f"[admin] escalation {e.id} → {payload.status} by {current_user.id}")
     return {"escalation": serialize_escalation(e)}
+
+# ═══════════════════════════════════════════════════════════
+# Services
+# ═══════════════════════════════════════════════════════════
+
+@router.get("/services")
+def list_services(
+    q: str | None = None,
+    include_inactive: bool = True,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=100),
+    current_user: User = Depends(require_permission("services.view")),
+    db: Session = Depends(get_db),
+) -> dict:
+    rows, total = service_manager.list_admin(
+        db, q=q, include_inactive=include_inactive, page=page, page_size=page_size
+    )
+    pages = (total + page_size - 1) // page_size
+    return {
+        "services": [serialize_service(s) for s in rows],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "pages": pages,
+    }
+
+
+@router.post("/services", status_code=201)
+def create_service(
+    payload: AdminCreateServiceRequest,
+    current_user: User = Depends(require_permission("services.create")),
+    db: Session = Depends(get_db),
+) -> dict:
+    service = service_manager.create(db, **payload.model_dump())
+    print(f"[admin] created service {service.id} by {current_user.id}")
+    return {"service": serialize_service(service)}
+
+
+@router.put("/services/{service_id}")
+def update_service(
+    service_id: int,
+    payload: AdminUpdateServiceRequest,
+    current_user: User = Depends(require_permission("services.edit")),
+    db: Session = Depends(get_db),
+) -> dict:
+    service = service_manager.get_by_id(db, service_id)
+    if service is None:
+        raise HTTPException(status_code=404, detail="Service not found")
+    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    service = service_manager.update(db, service, **updates)
+    print(f"[admin] updated service {service.id} by {current_user.id}")
+    return {"service": serialize_service(service)}
+
+
+@router.delete("/services/{service_id}", status_code=204)
+def delete_service(
+    service_id: int,
+    current_user: User = Depends(require_permission("services.delete")),
+    db: Session = Depends(get_db),
+) -> None:
+    service = service_manager.get_by_id(db, service_id)
+    if service is None:
+        raise HTTPException(status_code=404, detail="Service not found")
+    service_manager.delete(db, service)
+    print(f"[admin] deactivated service {service_id} by {current_user.id}")
+
+
+# ═══════════════════════════════════════════════════════════
+# Bookings
+# ═══════════════════════════════════════════════════════════
+
+@router.get("/bookings")
+def list_bookings_admin(
+    q: str | None = None,
+    status: str | None = None,
+    mover_id: int | None = None,
+    client_id: int | None = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+    current_user: User = Depends(require_permission("bookings.view")),
+    db: Session = Depends(get_db),
+) -> dict:
+    rows, total = booking_manager.list_admin(
+        db,
+        q=q,
+        status=status,
+        mover_id=mover_id,
+        client_id=client_id,
+        page=page,
+        page_size=page_size,
+    )
+    pages = (total + page_size - 1) // page_size
+    return {
+        "bookings": [serialize_booking(b) for b in rows],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "pages": pages,
+    }
+
+
+@router.get("/bookings/{booking_id}")
+def get_booking_admin(
+    booking_id: int,
+    current_user: User = Depends(require_permission("bookings.view")),
+    db: Session = Depends(get_db),
+) -> dict:
+    booking = booking_manager.get_by_id(db, booking_id)
+    if booking is None:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    return {"booking": serialize_booking(booking)}
+
+
+@router.put("/bookings/{booking_id}")
+def update_booking_admin(
+    booking_id: int,
+    payload: AdminUpdateBookingRequest,
+    current_user: User = Depends(require_permission("bookings.edit")),
+    db: Session = Depends(get_db),
+) -> dict:
+    booking = booking_manager.get_by_id(db, booking_id)
+    if booking is None:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    booking = booking_manager.admin_update(db, booking, **updates)
+    print(f"[admin] updated booking {booking.id} by {current_user.id}")
+    return {"booking": serialize_booking(booking)}
+
+
+@router.post("/bookings/{booking_id}/force-cancel")
+def force_cancel_booking(
+    booking_id: int,
+    payload: AdminCancelBookingRequest,
+    current_user: User = Depends(require_permission("bookings.cancel")),
+    db: Session = Depends(get_db),
+) -> dict:
+    booking = booking_manager.get_by_id(db, booking_id)
+    if booking is None:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    if booking.status in ("completed", "cancelled", "refunded"):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot cancel a booking in status '{booking.status}'",
+        )
+
+    refund_result = None
+    if payload.refund:
+        from app.routers.payments import refund_deposit_for_booking
+
+        if payment_manager.deposit_succeeded_for_booking(db, booking.id) is not None:
+            refund_result = refund_deposit_for_booking(
+                db, booking, initiated_by="admin"
+            )
+
+    booking = booking_manager.force_cancel(db, booking, payload.reason)
+
+    # Notify both parties
+    try:
+        if booking.client:
+            notification_manager.create(
+                db,
+                user_id=booking.client.user_id,
+                kind="booking_admin_cancelled",
+                title="Booking cancelled by admin",
+                body=f"Booking #{booking.id} was cancelled by a MaatMovers admin.",
+                data={"booking_id": booking.id},
+            )
+        if booking.mover_id and booking.mover:
+            notification_manager.create(
+                db,
+                user_id=booking.mover.user_id,
+                kind="booking_admin_cancelled",
+                title="Booking cancelled by admin",
+                body=f"Booking #{booking.id} was cancelled by a MaatMovers admin.",
+                data={"booking_id": booking.id},
+            )
+    except Exception as e:
+        print(f"[admin] force-cancel notification failed: {e}")
+
+    print(
+        f"[admin] force-cancelled booking {booking.id} by {current_user.id} "
+        f"refund={payload.refund}"
+    )
+    return {
+        "booking": serialize_booking(booking),
+        "refund": refund_result,
+    }
+
+
+# ═══════════════════════════════════════════════════════════
+# Transactions
+# ═══════════════════════════════════════════════════════════
+
+@router.get("/transactions")
+def list_transactions_admin(
+    kind: str | None = None,
+    status: str | None = None,
+    booking_id: int | None = None,
+    q: str | None = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=100),
+    current_user: User = Depends(require_permission("transactions.view")),
+    db: Session = Depends(get_db),
+) -> dict:
+    rows, total = payment_manager.list_admin(
+        db,
+        kind=kind,
+        status=status,
+        booking_id=booking_id,
+        q=q,
+        page=page,
+        page_size=page_size,
+    )
+    pages = (total + page_size - 1) // page_size
+    return {
+        "transactions": [
+            {
+                "id": t.id,
+                "booking_id": t.booking_id,
+                "kind": t.kind,
+                "status": t.status,
+                "amount_cents": t.amount_cents,
+                "currency": t.currency,
+                "stripe_payment_intent_id": t.stripe_payment_intent_id,
+                "stripe_checkout_session_id": t.stripe_checkout_session_id,
+                "stripe_transfer_id": t.stripe_transfer_id,
+                "created_at": t.created_at.isoformat() if t.created_at else None,
+            }
+            for t in rows
+        ],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "pages": pages,
+    }
+
+
+@router.post("/transactions/{booking_id}/refund")
+def refund_for_booking_admin(
+    booking_id: int,
+    current_user: User = Depends(require_permission("transactions.refund")),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Admin: refund the deposit for a booking. Same behavior as /payments/refund."""
+    from app.routers.payments import refund_deposit_for_booking
+
+    booking = booking_manager.get_by_id(db, booking_id)
+    if booking is None:
+        raise HTTPException(status_code=404, detail="Booking not found")
+
+    if payment_manager.has_succeeded_refund(db, booking.id):
+        raise HTTPException(status_code=409, detail="Deposit already refunded")
+    if payment_manager.latest_pending_refund(db, booking.id) is not None:
+        raise HTTPException(status_code=409, detail="A refund is already in progress")
+    if payment_manager.deposit_succeeded_for_booking(db, booking.id) is None:
+        raise HTTPException(status_code=409, detail="No succeeded deposit to refund")
+
+    result = refund_deposit_for_booking(db, booking, initiated_by="admin")
+    if not result.get("refunded"):
+        if result.get("reason") == "stripe_error":
+            raise HTTPException(
+                status_code=502,
+                detail=f"Refund failed: {result.get('error', 'unknown')}",
+            )
+        raise HTTPException(
+            status_code=409, detail=result.get("reason", "Refund not issued")
+        )
+    return {"refund": result}
+
+
+@router.post("/transactions/{booking_id}/retry-payout")
+def retry_payout_admin(
+    booking_id: int,
+    current_user: User = Depends(require_permission("transactions.payout")),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Admin: retry a failed or pending mover payout for a booking.
+
+    This is the 'A' semantics we agreed on — same code path as _attempt_payout,
+    no arbitrary amount override.
+    """
+    from app.routers.payments import _attempt_payout
+
+    booking = booking_manager.get_by_id(db, booking_id)
+    if booking is None:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    if booking.mover_id is None:
+        raise HTTPException(status_code=400, detail="Booking has no assigned mover")
+
+    mover = mover_manager.get_by_id(db, booking.mover_id)
+    if mover is None:
+        raise HTTPException(status_code=404, detail="Mover not found")
+    if not mover.stripe_connect_id or not mover.stripe_connect_payouts_enabled:
+        raise HTTPException(
+            status_code=409,
+            detail="Mover has not completed Stripe onboarding",
+        )
+
+    tx = (
+        payment_manager.latest_pending_payout(db, booking.id)
+        or payment_manager.payout_succeeded_for_booking(db, booking.id)
+    )
+    if tx is None:
+        raise HTTPException(
+            status_code=404, detail="No payout on record for this booking"
+        )
+    if tx.status == "succeeded":
+        raise HTTPException(status_code=409, detail="Payout already succeeded")
+    if tx.status == "failed":
+        # Reset failed → pending so _attempt_payout will process it
+        tx.status = "pending"
+        db.commit()
+        db.refresh(tx)
+
+    ok = _attempt_payout(db, mover, tx)
+    if not ok:
+        raise HTTPException(status_code=502, detail="Payout retry failed")
+    return {
+        "payout": {
+            "id": tx.id,
+            "amount_cents": tx.amount_cents,
+            "status": "succeeded",
+            "stripe_transfer_id": tx.stripe_transfer_id,
+        }
+    }
