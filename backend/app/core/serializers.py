@@ -44,6 +44,14 @@ def serialize_user(user: User) -> dict:
 
 
 def serialize_mover(m: Mover) -> dict:
+    skills = []
+    if m.skills:
+        try:
+            parsed = json.loads(m.skills)
+            if isinstance(parsed, list):
+                skills = parsed
+        except (ValueError, TypeError):
+            skills = []
     return {
         "id": m.id,
         "user_id": m.user_id,
@@ -52,6 +60,7 @@ def serialize_mover(m: Mover) -> dict:
         "home_lat": m.home_lat,
         "home_lng": m.home_lng,
         "bio": m.bio,
+        "skills": skills,
         "verification_status": m.verification_status,
         "stripe_connect_id": m.stripe_connect_id,
         "stripe_connect_charges_enabled": m.stripe_connect_charges_enabled,

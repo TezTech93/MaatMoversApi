@@ -12,9 +12,9 @@ def _privacy_data() -> dict:
         "last_updated": "2026-11-21",
         "contact_email": "support@maatmovers.com",
         "summary": (
-            "MaatMovers collects only what it needs to run a labor and moving "
-            "marketplace: account details, job coordinates, and payment data "
-            "handled by Stripe. We do not sell your data."
+            "MaatLabor collects only what it needs to run an on-demand workforce "
+            "marketplace: account details, job coordinates, worker skills, and "
+            "payment data handled by Stripe. We do not sell your data."
         ),
         "sections": [
             {"heading": "Information we collect", "body": "..."},
@@ -33,7 +33,7 @@ def about() -> dict:
     return {
         "name": "MaatMovers",
         "version": "0.7.1",
-        "description": "On-demand labor and moving-services marketplace",
+        "description": "On-demand workforce marketplace — book workers for moving, loading, and more",
         "support_email": "support@maatmovers.com",
         "privacy_url": "https://maatmovers-api.onrender.com/about/privacy",
         "delete_account_url": "https://maatmovers-api.onrender.com/account/delete",

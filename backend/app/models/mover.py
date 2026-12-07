@@ -1,4 +1,4 @@
-"""Mover profile."""
+"""Worker profile (table kept as `movers` internally)."""
 from sqlalchemy import (
     Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Integer,
     String, Text,
@@ -10,7 +10,7 @@ from app.models.mixins import utcnow
 
 
 class Mover(Base):
-    """A user acting as a mover. One-to-one with User."""
+    """A user acting as a worker. One-to-one with User."""
 
     __tablename__ = "movers"
 
@@ -22,6 +22,9 @@ class Mover(Base):
     home_lng = Column(Float, nullable=False)
     bio = Column(Text, nullable=True)
     verification_status = Column(String(16), nullable=False, default="pending")
+
+    # Skills — JSON array of labor_type keys, e.g. '["loading","packing"]'
+    skills = Column(Text, nullable=True)
 
     # Stripe Connect Express
     stripe_connect_id = Column(String(64), nullable=True, unique=True, index=True)

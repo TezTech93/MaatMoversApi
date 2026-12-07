@@ -243,7 +243,8 @@ def create_labor_booking(
     # Notify matching movers
     if payload.site_lat is not None and payload.site_lng is not None:
         matches = mover_manager.find_available(
-            db, lat=payload.site_lat, lng=payload.site_lng, radius_miles=25
+            db, lat=payload.site_lat, lng=payload.site_lng, radius_miles=25,
+            required_skill=payload.labor_type,
         )
         for mover, _ in matches:
             notification_manager.create(

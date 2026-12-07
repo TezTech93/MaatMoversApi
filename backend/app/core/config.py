@@ -7,7 +7,7 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    APP_NAME: str = "MaatMovers"
+    APP_NAME: str = "MaatLabor"
     APP_ENV: str = "development"
 
     DATABASE_URL: str

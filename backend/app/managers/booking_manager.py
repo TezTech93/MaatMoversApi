@@ -35,8 +35,8 @@ def list_for_mover(db: Session, mover_id: int):
     )
 
 
-def list_pending_near(db: Session, *, lat: float, lng: float, radius_miles: int):
-    """Pending bookings whose pickup is within `radius_miles` of the given point."""
+def list_pending_near(db: Session, *, lat: float, lng: float, radius_miles: int, worker_skills=None):
+    """Pending bookings within radius. Labor bookings require a matching skill."""
     from app.managers.mover_manager import haversine_miles
     candidates = (
         db.query(Booking)
@@ -44,8 +44,11 @@ def list_pending_near(db: Session, *, lat: float, lng: float, radius_miles: int)
         .filter(Booking.status == "pending", Booking.mover_id.is_(None))
         .all()
     )
+    skill_set = set(worker_skills or [])
     out = []
     for b in candidates:
+        if b.labor_type and b.labor_type not in skill_set:
+            continue
         d = haversine_miles(lat, lng, b.pickup_lat, b.pickup_lng)
         if d <= radius_miles:
             out.append((b, d))

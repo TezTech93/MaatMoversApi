@@ -1,6 +1,8 @@
-"""DB logic for movers."""
+"""DB logic for workers."""
+import json
 from math import asin, cos, radians, sin, sqrt
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.models.mover import Mover
@@ -20,6 +22,12 @@ def get_by_stripe_connect_id(db: Session, account_id: str) -> Mover | None:
     return db.query(Mover).filter(Mover.stripe_connect_id == account_id).first()
 
 
+def _encode_skills(skills) -> str | None:
+    if skills is None:
+        return None
+    return json.dumps(sorted(set(skills)))
+
+
 def create_for_user(
     db: Session,
     user_id: int,
@@ -29,6 +37,7 @@ def create_for_user(
     home_lat,
     home_lng,
     bio,
+    skills=None,
 ) -> Mover:
     m = Mover(
         user_id=user_id,
@@ -37,6 +46,7 @@ def create_for_user(
         home_lat=home_lat,
         home_lng=home_lng,
         bio=bio,
+        skills=_encode_skills(skills),
     )
     db.add(m)
     db.commit()
@@ -53,6 +63,7 @@ def update_profile(
     home_address=None,
     home_lat=None,
     home_lng=None,
+    skills=None,
 ) -> Mover:
     if service_radius_miles is not None:
         mover.service_radius_miles = service_radius_miles
@@ -64,6 +75,8 @@ def update_profile(
         mover.home_lat = home_lat
     if home_lng is not None:
         mover.home_lng = home_lng
+    if skills is not None:
+        mover.skills = _encode_skills(skills)
     db.commit()
     db.refresh(mover)
     return mover
@@ -93,7 +106,6 @@ def update_connect_status(
 
 
 def haversine_miles(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
-    """Great-circle distance in miles between two coordinates."""
     R = 3958.7613
     dlat = radians(lat2 - lat1)
     dlng = radians(lng2 - lng1)
@@ -104,8 +116,19 @@ def haversine_miles(lat1: float, lng1: float, lat2: float, lng2: float) -> float
     return 2 * R * asin(sqrt(a))
 
 
-def find_available(db: Session, *, lat: float, lng: float, radius_miles: int):
-    """Return (mover, distance_miles) for approved movers covering the point."""
+def find_available(
+    db: Session,
+    *,
+    lat: float,
+    lng: float,
+    radius_miles: int,
+    required_skill: str | None = None,
+):
+    """Return (mover, distance_miles) for approved workers within radius.
+
+    If required_skill is provided, only workers whose skills array contains
+    that key are returned. Used to filter labor job notifications.
+    """
     movers = (
         db.query(Mover)
         .filter(Mover.verification_status == "approved")
@@ -113,13 +136,20 @@ def find_available(db: Session, *, lat: float, lng: float, radius_miles: int):
     )
     out = []
     for m in movers:
+        if required_skill:
+            try:
+                m_skills = json.loads(m.skills or "[]")
+                if not isinstance(m_skills, list):
+                    m_skills = []
+            except (ValueError, TypeError):
+                m_skills = []
+            if required_skill not in m_skills:
+                continue
         d = haversine_miles(lat, lng, m.home_lat, m.home_lng)
         if d <= m.service_radius_miles and d <= radius_miles:
             out.append((m, d))
     out.sort(key=lambda x: x[1])
     return out
-
-from sqlalchemy import or_
 
 
 def list_admin(
@@ -131,7 +161,6 @@ def list_admin(
     page: int = 1,
     page_size: int = 25,
 ):
-    """Admin list with search and pagination. Returns (rows, total)."""
     from app.models.user import User
 
     base = db.query(Mover).join(User, User.id == Mover.user_id)

@@ -31,6 +31,7 @@ def become_mover(
             home_lat=payload.home_lat,
             home_lng=payload.home_lng,
             bio=payload.bio,
+            skills=payload.skills,
         )
         return {"mover": serialize_mover(mover)}
     mover = mover_manager.create_for_user(
@@ -40,6 +41,7 @@ def become_mover(
         home_lat=payload.home_lat,
         home_lng=payload.home_lng,
         bio=payload.bio,
+        skills=payload.skills,
     )
     return {"mover": serialize_mover(mover)}
 
@@ -69,6 +71,7 @@ def update_my_mover(
         home_address=payload.home_address,
         home_lat=payload.home_lat,
         home_lng=payload.home_lng,
+        skills=payload.skills,
     )
     return {"mover": serialize_mover(mover)}
 
@@ -98,8 +101,19 @@ def list_available_bookings(
 ) -> dict:
     """Pending bookings whose pickup is within the mover's own service radius."""
     mover = current_user.mover
+    import json as _json
+    try:
+        worker_skills = _json.loads(mover.skills or "[]")
+        if not isinstance(worker_skills, list):
+            worker_skills = []
+    except (ValueError, TypeError):
+        worker_skills = []
     results = booking_manager.list_pending_near(
-        db, lat=mover.home_lat, lng=mover.home_lng, radius_miles=mover.service_radius_miles
+        db,
+        lat=mover.home_lat,
+        lng=mover.home_lng,
+        radius_miles=mover.service_radius_miles,
+        worker_skills=worker_skills,
     )
     return {
         "bookings": [
