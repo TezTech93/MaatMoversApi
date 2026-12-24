@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.deps import get_current_user, require_mover
+from app.core.deps import get_current_user, require_approved_mover, require_mover
 from app.core.serializers import serialize_booking, serialize_mover
 from app.managers import booking_manager, mover_manager, notification_manager
 from app.models.user import User
@@ -96,7 +96,7 @@ def list_available_movers(
 
 @router.get("/me/available-bookings")
 def list_available_bookings(
-    current_user: User = Depends(require_mover),
+    current_user: User = Depends(require_approved_mover),
     db: Session = Depends(get_db),
 ) -> dict:
     """Pending bookings whose pickup is within the mover's own service radius."""
@@ -126,7 +126,7 @@ def list_available_bookings(
 @router.post("/me/accept/{booking_id}")
 def accept_booking(
     booking_id: int,
-    current_user: User = Depends(require_mover),
+    current_user: User = Depends(require_approved_mover),
     db: Session = Depends(get_db),
 ) -> dict:
     """Accept a pending booking. First mover to accept wins (guarded by row lock)."""

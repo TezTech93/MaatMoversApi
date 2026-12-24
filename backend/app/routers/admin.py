@@ -49,6 +49,8 @@ from app.schemas.admin import (
     ResolveEscalationRequest,
     UpdateManagerRequest,
 )
+from app.managers import worker_application_manager
+from app.core.serializers import serialize_worker_application
 
 
 router = APIRouter(prefix="/admin", tags=["admin"])

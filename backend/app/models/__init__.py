@@ -10,3 +10,6 @@ from app.models.notification import Notification  # noqa: F401
 from app.models.push_token import PushToken  # noqa: F401
 from app.models.processed_event import ProcessedEvent  # noqa: F401
 from app.models.escalation import Escalation  # noqa: F401
+from app.models.shift_post import ShiftPost  # noqa: F401
+from app.models.feed_post import FeedPost  # noqa: F401
+from app.models.worker_application import WorkerApplication  # noqa: F401

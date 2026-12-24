@@ -8,6 +8,9 @@ from app.models.mover import Mover
 from app.models.notification import Notification
 from app.models.service import Service
 from app.models.user import User
+from app.models.shift_post import ShiftPost
+from app.models.feed_post import FeedPost
+from app.models.worker_application import WorkerApplication
 
 
 def _iso(dt):
@@ -127,6 +130,39 @@ def serialize_booking(b: Booking) -> dict:
         "service": serialize_service(b.service) if b.service else None,
     }
 
+def serialize_shift_post(p: "ShiftPost", poster_username: str | None = None,
+                         claimant_username: str | None = None) -> dict:
+    return {
+        "id": p.id,
+        "poster_user_id": p.poster_user_id,
+        "poster_username": poster_username,
+        "kind": p.kind,
+        "labor_type": p.labor_type,
+        "scheduled_at": _iso(p.scheduled_at),
+        "hours": p.hours,
+        "location": p.location,
+        "booking_id": p.booking_id,
+        "description": p.description,
+        "status": p.status,
+        "claimed_by_user_id": p.claimed_by_user_id,
+        "claimed_by_username": claimant_username,
+        "claimed_at": _iso(p.claimed_at),
+        "approved_at": _iso(p.approved_at),
+        "approved_by_id": p.approved_by_id,
+        "created_at": _iso(p.created_at),
+    }
+
+
+def serialize_feed_post(p: "FeedPost", author_username: str | None = None) -> dict:
+    return {
+        "id": p.id,
+        "author_user_id": p.author_user_id,
+        "author_username": author_username,
+        "body": p.body,
+        "tag": p.tag,
+        "is_hidden": p.is_hidden,
+        "created_at": _iso(p.created_at),
+    }
 
 def serialize_notification(n: Notification) -> dict:
     data = None
@@ -184,4 +220,36 @@ def serialize_strike(strike, creator_username=None) -> dict:
         "issued_at": _iso(strike.issued_at),
         "created_by_id": strike.created_by_id,
         "created_by_username": creator_username,
+    }
+
+def serialize_worker_application(
+    app: "WorkerApplication",
+    applicant_username: str | None = None,
+    applicant_email: str | None = None,
+    reviewer_username: str | None = None,
+) -> dict:
+    answers = {}
+    if app.answers_json:
+        try:
+            parsed = json.loads(app.answers_json)
+            if isinstance(parsed, dict):
+                answers = parsed
+        except (ValueError, TypeError):
+            answers = {}
+    return {
+        "id": app.id,
+        "mover_id": app.mover_id,
+        "user_id": app.user_id,
+        "applicant_username": applicant_username,
+        "applicant_email": applicant_email,
+        "status": app.status,
+        "answers": answers,
+        "resume_filename": app.resume_filename,
+        "resume_content_type": app.resume_content_type,
+        "resume_size_bytes": app.resume_size_bytes,
+        "has_resume": bool(app.resume_path),
+        "submitted_at": _iso(app.submitted_at),
+        "reviewed_at": _iso(app.reviewed_at),
+        "reviewed_by_username": reviewer_username,
+        "rejection_reason": app.rejection_reason,
     }

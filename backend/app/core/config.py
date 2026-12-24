@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
 
-    CORS_ORIGINS: str = "http://localhost:8081,http://localhost:19006"
+    CORS_ORIGINS: str = ""
 
     # Email
     SENDGRID_API_KEY: str = ""
@@ -28,10 +28,10 @@ class Settings(BaseSettings):
     SMTP_FROM: str = ""
     SMTP_TLS: bool = True
 
-    # Stripe (v1 snapshot webhook secret)
+    # Stripe (v1 snapshot webhook)
     STRIPE_SECRET_KEY: str = ""
     STRIPE_WEBHOOK_SECRET: str = ""
-    # Stripe (v2 thin webhook secret)
+    # Stripe (v2 thin webhook)
     STRIPE_WEBHOOK_THIN_SECRET: str = ""
 
     CHECKOUT_SUCCESS_URL: str = "http://localhost:8081/?checkout=success"
@@ -44,6 +44,12 @@ class Settings(BaseSettings):
 
     # Marketplace economics
     PLATFORM_FEE_BPS: int = 1500
+
+    def cors_origins(self) -> list[str]:
+        """Parse CORS_ORIGINS into a clean list. Empty → deny-all (no wildcard)."""
+        if not self.CORS_ORIGINS:
+            return []
+        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
 
 
 settings = Settings()

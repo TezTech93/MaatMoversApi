@@ -47,6 +47,18 @@ def require_mover(user: User = Depends(get_current_user)) -> User:
     return user
 
 
+def require_approved_mover(user: User = Depends(get_current_user)) -> User:
+    """Mover profile required AND verification_status == 'approved'."""
+    if user.mover is None:
+        raise HTTPException(status_code=403, detail="Worker profile required")
+    if user.mover.verification_status != "approved":
+        raise HTTPException(
+            status_code=403,
+            detail="Your worker application must be approved before you can access this",
+        )
+    return user
+
+
 def require_admin(user: User = Depends(get_current_user)) -> User:
     """Supreme admin only. Managers are rejected here."""
     if user.role != "admin":
@@ -65,12 +77,7 @@ def _granted_permissions(user: User) -> set:
 
 
 def require_permission(*keys: str):
-    """Supreme admins bypass. Managers must hold at least one of `keys`.
-
-    Also accepts the special token 'manager' meaning "any manager,
-    regardless of permissions" — used for endpoints managers should
-    always reach (e.g. raising an escalation).
-    """
+    """Supreme admins bypass. Managers must hold at least one of `keys`."""
     def checker(user: User = Depends(get_current_user)) -> User:
         if user.role == "admin":
             return user
